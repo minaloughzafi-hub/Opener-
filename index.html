@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>فاتح الملفات</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--bg:#111827;--card:#1f2937;--tx:#f3f4f6;--mu:#9ca3af;--ac:#818cf8;--ok:#34d399;--bad:#f87171;--ed:#0b1220}
+@media (prefers-color-scheme:light){:root{--bg:#f3f4f6;--card:#fff;--tx:#111827;--mu:#6b7280;--ac:#4f46e5;--ok:#059669;--bad:#dc2626;--ed:#fff}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,"Segoe UI",Tahoma,sans-serif}
+.scr{position:absolute;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+header{display:flex;align-items:center;gap:8px;padding:12px 14px;background:var(--card)}
+header .t{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:right}
+.ib{padding:6px 10px;font-size:20px}
+#home{align-items:center;justify-content:center;text-align:center;padding:24px;gap:14px}
+#home .big{font-size:64px}
+.main{background:var(--ac);color:#fff;border-radius:16px;padding:16px 28px;font-size:18px;font-weight:700;display:inline-block}
+.mu{color:var(--mu);line-height:1.9;font-size:14px}
+input[type=file]{display:none}
+.acts{display:flex;gap:8px;padding:10px 14px;flex-wrap:wrap}
+.acts button{flex:1;min-width:130px;border:1px solid #8886;border-radius:12px;padding:10px 6px;font-size:14px}
+.acts button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+#items{flex:1;overflow:auto;padding:0 14px 14px}
+.it{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:12px;padding:12px;margin-bottom:8px}
+.it .ic{font-size:24px}.it .n{flex:1;min-width:0;direction:ltr;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it small{color:var(--mu)}
+#ta{flex:1;width:100%;border:0;outline:0;resize:none;background:var(--ed);color:var(--tx);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.6;padding:12px;direction:ltr;text-align:left;tab-size:2}
+#img{flex:1;overflow:auto;display:flex;padding:12px}#img img{max-width:100%;margin:auto}
+#bin{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
+#toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#000d;color:#fff;padding:9px 18px;border-radius:20px;font-size:14px;z-index:9;max-width:90%;text-align:center}
+</style>
+</head>
+<body>
+
+<section class="scr" id="home">
+  <div class="big">🗂</div>
+  <h2 style="margin:0">فاتح الملفات</h2>
+  <div class="mu">افتح ملفات ZIP واقرأ ملفات<br>yml · json · js · py · html · txt وغيرها<br>عدّلها واحفظها في مجلد التنزيلات</div>
+  <label class="main">📂 اختيار ملف<input type="file" id="file" accept="*/*"></label>
+</section>
+
+<section class="scr" id="list" hidden>
+  <header><button class="ib" id="b1">➜</button><span class="t" id="zn"></span></header>
+  <div class="acts">
+    <button class="p" id="saveAll">⬇ حفظ كل الملفات في التنزيلات</button>
+    <button id="saveZip">💾 حفظ ZIP المعدّل</button>
+  </div>
+  <div id="items"></div>
+</section>
+
+<section class="scr" id="view" hidden>
+  <header><button class="ib" id="b2">➜</button><span class="t" id="fn"></span><button class="ib" id="wr" title="التفاف الأسطر">↩</button><button class="ib" id="fm">A−</button><button class="ib" id="fp">A+</button></header>
+  <textarea id="ta" spellcheck="false" wrap="off" autocapitalize="off" autocorrect="off"></textarea>
+  <div id="img" hidden></div>
+  <div id="bin" hidden><div class="mu" id="binT"></div></div>
+  <div class="acts" id="vact">
+    <button id="cp">📋 نسخ</button>
+    <button id="sv">✔ حفظ التعديل</button>
+    <button class="p" id="dl">⬇ تنزيل الملف</button>
+  </div>
+</section>
+
+<div id="toast" hidden></div>
+
+<script src="jszip.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const F=window.Capacitor&&(Capacitor.registerPlugin?Capacitor.registerPlugin('Files'):Capacitor.Plugins.Files);
+const TEXT=new Set('yml yaml json js mjs ts jsx tsx py java kt xml html htm css scss md txt csv tsv ini cfg conf toml sh bat gradle properties gitignore env log sql c h cpp rs go php rb swift lock svg'.split(' '));
+const IMG=new Set(['png','jpg','jpeg','gif','webp','bmp','ico']);
+let zip=null,zipName='',cur=null,fz=13,wrap=false;
+
+function toast(t,ms=2400){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,ms)}
+const ext=n=>(n.split('.').pop()||'').toLowerCase();
+const base=n=>n.split('/').pop();
+function show(id){['home','list','view'].forEach(s=>$(s).hidden=s!==id)}
+function b64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)}
+const clean=p=>p.split('/').filter(x=>x&&x!=='.'&&x!=='..').join('/');
+
+async function saveOut(path,u8){
+  path=clean(path);
+  if(F){await F.saveToDownloads({path,data:b64(u8)});return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([u8]));a.download=base(path);a.click()}
+
+function isText(u8,name){
+  if(TEXT.has(ext(name))||!name.includes('.'))return true;
+  const n=Math.min(u8.length,4096);
+  for(let i=0;i<n;i++)if(u8[i]===0)return false;
+  try{new TextDecoder('utf-8',{fatal:true}).decode(u8.subarray(0,n));return true}catch(e){return false}}
+const icon=n=>{const e=ext(n);return e==='yml'||e==='yaml'?'⚙️':e==='json'?'🧾':IMG.has(e)?'🖼':e==='py'?'🐍':e==='js'||e==='html'||e==='css'?'📜':TEXT.has(e)?'📄':'📦'};
+const sz=b=>b>=1048576?(b/1048576).toFixed(1)+' MB':b>=1024?Math.round(b/1024)+' KB':b+' B';
+
+/* ===== فتح ملف ===== */
+$('file').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const buf=await f.arrayBuffer(),u8=new Uint8Array(buf);
+  if(u8[0]===0x50&&u8[1]===0x4b){
+    try{zip=await JSZip.loadAsync(buf);zipName=f.name;drawList();show('list');history.pushState({s:'list'},'')}
+    catch(err){toast('ملف ZIP تالف أو غير مدعوم')}
+  }else{zip=null;openData(f.name,u8)}};
+
+function drawList(){
+  $('zn').textContent=zipName;
+  const box=$('items');box.innerHTML='';
+  const ents=Object.values(zip.files).filter(f=>!f.dir).sort((a,b)=>a.name.localeCompare(b.name));
+  if(!ents.length)box.innerHTML='<div class="mu" style="text-align:center;margin-top:40px">الملف فارغ</div>';
+  ents.forEach(en=>{
+    const d=document.createElement('div');d.className='it';
+    d.innerHTML='<span class="ic"></span><span class="n"></span><small></small>';
+    d.children[0].textContent=icon(en.name);d.children[1].textContent=en.name;
+    d.children[2].textContent=en._data&&en._data.uncompressedSize!=null?sz(en._data.uncompressedSize):'';
+    d.onclick=async()=>openData(en.name,await en.async('uint8array'),true);
+    box.append(d)})}
+
+/* ===== العارض والمحرر ===== */
+function openData(name,u8,fromZip){
+  cur={name,u8,fromZip:!!fromZip,kind:'bin'};
+  $('fn').textContent=name;$('ta').hidden=$('img').hidden=$('bin').hidden=true;
+  $('cp').hidden=$('sv').hidden=true;
+  if(IMG.has(ext(name))){
+    cur.kind='img';$('img').hidden=false;
+    $('img').innerHTML='<img>';$('img').firstChild.src=URL.createObjectURL(new Blob([u8]))
+  }else if(isText(u8,name)){
+    cur.kind='text';$('ta').hidden=false;$('cp').hidden=false;$('sv').hidden=false;
+    $('ta').value=new TextDecoder('utf-8').decode(u8);$('ta').scrollTop=0
+  }else{
+    $('bin').hidden=false;$('binT').textContent='ملف غير نصي ('+sz(u8.length)+')\nيمكنك تنزيله فقط.'}
+  show('view');history.pushState({s:'view'},'')}
+
+function curBytes(){return cur.kind==='text'?new TextEncoder().encode($('ta').value):cur.u8}
+
+$('cp').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('ta').value)}
+  catch(e){$('ta').select();document.execCommand('copy')}
+  toast('تم النسخ ✔')};
+$('sv').onclick=()=>{
+  const u8=curBytes();cur.u8=u8;
+  if(cur.fromZip){zip.file(cur.name,u8);toast('تم حفظ التعديل داخل ZIP ✔ (لا تنسَ «حفظ ZIP المعدّل»)',3500)}
+  else toast('تم تحديث المحتوى، اضغط «تنزيل الملف» لحفظه')};
+$('dl').onclick=async()=>{
+  try{await saveOut(base(cur.name),curBytes());toast('تم الحفظ في التنزيلات ✔')}
+  catch(e){toast('فشل الحفظ: '+(e.message||e))}};
+
+$('fp').onclick=()=>{fz=Math.min(26,fz+1);$('ta').style.fontSize=fz+'px'};
+$('fm').onclick=()=>{fz=Math.max(9,fz-1);$('ta').style.fontSize=fz+'px'};
+$('wr').onclick=()=>{wrap=!wrap;$('ta').wrap=wrap?'soft':'off';toast(wrap?'التفاف الأسطر: تشغيل':'التفاف الأسطر: إيقاف')};
+
+/* ===== حفظ من ZIP ===== */
+$('saveAll').onclick=async()=>{
+  const ents=Object.values(zip.files).filter(f=>!f.dir);
+  const folder=clean(zipName.replace(/\.zip$/i,''))||'extracted';
+  let n=0;
+  try{
+    for(const en of ents){
+      await saveOut(folder+'/'+en.name,await en.async('uint8array'));
+      toast('جاري الحفظ… '+(++n)+' / '+ents.length,1500)}
+    toast('تم حفظ '+n+' ملفاً في التنزيلات ← '+folder,4500)
+  }catch(e){toast('فشل الحفظ: '+(e.message||e),4000)}};
+$('saveZip').onclick=async()=>{
+  try{
+    const u8=await zip.generateAsync({type:'uint8array',compression:'DEFLATE'});
+    await saveOut(zipName.replace(/\.zip$/i,'')+'-edited.zip',u8);
+    toast('تم حفظ ZIP المعدّل في التنزيلات ✔')
+  }catch(e){toast('فشل الحفظ: '+(e.message||e),4000)}};
+
+/* ===== التنقل ===== */
+function back(){history.back()}
+$('b1').onclick=back;$('b2').onclick=back;
+window.addEventListener('popstate',()=>{
+  if(!$('view').hidden)show(zip?'list':'home');
+  else if(!$('list').hidden){zip=null;show('home')}});
+</script>
+</body>
+</html>
